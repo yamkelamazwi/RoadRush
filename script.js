@@ -22,6 +22,7 @@ enemyCarImages.push(enemy2);
 
 const player = {
   lane: 1,
+  visualLane: 1,
   y: 480
 };
 
@@ -73,14 +74,16 @@ function moveRight() {
 
 document.addEventListener("keydown", function(event) {
   if (event.key === "ArrowLeft" || event.key.toLowerCase() === "a") {
-    event.preventEvent?.();
+    event.preventDefault();
+
     if (gameState === "playing" && !event.repeat) {
       moveLeft();
     }
   }
 
-  if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") {
-    event.preventEvent?.();
+  if (event.key === "ArrowRight" || event.key.toLowerToLowerCase === "d") {
+    event.preventDefault();
+
     if (gameState === "playing" && !event.repeat) {
       moveRight();
     }
@@ -128,6 +131,7 @@ function startGame() {
   score = 0;
   level = 1;
   player.lane = 1;
+  player.visualLane = 1;
   obstacles = [];
   roadOffset = 0;
   spawnTimer = 1;
@@ -167,7 +171,8 @@ function addObstacle() {
   const useEnemyCar = Math.random() < 0.5;
 
   if (useEnemyCar) {
-    const randomEnemy = Math.floor(Math.random() * enemyCarImages.length);
+    const randomEnemy =
+      Math.floor(Math.random() * enemyCarImages.length);
 
     obstacles.push({
       lane: randomLane,
@@ -191,6 +196,11 @@ function addObstacle() {
 }
 
 function updateGame(deltaTime) {
+  // Smoothly move the car between lanes.
+  player.visualLane +=
+    (player.lane - player.visualLane) *
+    Math.min(1, deltaTime * 12);
+
   score += deltaTime * 10;
 
   const newLevel = Math.min(
@@ -215,19 +225,34 @@ function updateGame(deltaTime) {
 
   if (spawnTimer <= 0) {
     addObstacle();
-    spawnTimer = Math.max(
-      0.65,
-      1.5 - (level - 1) * 0.035
+
+    // Level 1: every 3 seconds.
+    // Level 25: every 0.6 seconds.
+    const spawnInterval = Math.max(
+      0.6,
+      3 - (level - 1) * 0.1
     );
+
+    spawnTimer = spawnInterval;
   }
 
   for (let i = obstacles.length - 1; i >= 0; i--) {
     obstacles[i].y += (speed + 100) * deltaTime;
 
     const playerCenterY = player.y + 35;
+    const playerCenterX =
+      player.visualLane * laneWidth +
+      laneWidth / 2;
+
+    const obstacleCenterX =
+      obstacles[i].lane * laneWidth +
+      laneWidth / 2;
+
+    const horizontalDistance =
+      Math.abs(obstacleCenterX - playerCenterX);
 
     if (
-      obstacles[i].lane === player.lane &&
+      horizontalDistance < 50 &&
       Math.abs(obstacles[i].y - playerCenterY) < 50
     ) {
       finishGame("gameover");
@@ -299,7 +324,7 @@ function drawRoad() {
 
 function drawPlayer() {
   const x =
-    player.lane * laneWidth +
+    player.visualLane * laneWidth +
     laneWidth / 2 -
     25;
 
