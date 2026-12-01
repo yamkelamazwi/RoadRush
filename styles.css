@@ -1,6 +1,17 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  min-height: 100vh;
+  overflow: hidden;
+}
+
 body {
   margin: 0;
-  min-height: 100vh;
+  padding: 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -11,35 +22,66 @@ body {
 }
 
 h1 {
-  margin: 12px;
+  margin: 0 0 6px;
   color: #ff5c8a;
-  text-shadow: 2px 2px #551a48;
-}
-
-#game {
-  display: block;
-  width: min(100vw, 400px);
-  height: auto;
-  border: 4px solid #f7e9a0;
-  box-shadow: 0 0 20px #ff5c8a;
-  touch-action: none;
+  text-align: center;
+  text-shadow: 3px 3px #551a48;
 }
 
 #author {
-  margin: 0 0 16px;
-  color: #f7e9a0;
-  font-family: "Courier New", monospace;
-  font-size: 14px;
+  margin: 0 0 10px;
+  font-size: 13px;
   font-weight: normal;
-  letter-spacing: 2px;
+  letter-spacing: 1px;
   text-align: center;
   text-transform: uppercase;
   text-shadow: 2px 2px #551a48;
 }
 
+#game {
+  display: block;
+  width: min(96vw, 460px);
+  height: auto;
+  max-height: calc(100vh - 100px);
+  aspect-ratio: 400 / 600;
+  object-fit: contain;
+  border: 4px solid #f7e9a0;
+  box-shadow: 0 0 20px #ff5c8a;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
 @media (max-width: 400px) {
+  h1 {
+    font-size: 24px;
+  }
+
   #author {
-    font-size: 12px;
-    letter-spacing: 1px;
+    margin-bottom: 6px;
+    font-size: 11px;
+  }
+
+  #game {
+    width: min(96vw, 420px);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  body {
+    padding: 4px;
+  }
+
+  h1 {
+    font-size: 20px;
+  }
+
+  #author {
+    display: none;
+  }
+
+  #game {
+    width: auto;
+    max-width: 96vw;
+    height: calc(100vh - 20px);
   }
 }
