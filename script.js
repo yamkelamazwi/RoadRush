@@ -23,12 +23,13 @@ function drawPlayer() {
     25;
 
   ctx.drawImage(
-  carImage,
-  x,
-  player.y,
-  60,
-  100
-);
+    carImage,
+    x,
+    player.y,
+    60,
+    100
+  );
+}
 
 function gameLoop() {
   drawRoad();
