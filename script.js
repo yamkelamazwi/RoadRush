@@ -81,7 +81,7 @@ document.addEventListener("keydown", function(event) {
     }
   }
 
-  if (event.key === "ArrowRight" || event.key.toLowerToLowerCase === "d") {
+  if (event.key === "ArrowRight" || event.key.toLowerCase() === "d") {
     event.preventDefault();
 
     if (gameState === "playing" && !event.repeat) {
@@ -168,7 +168,9 @@ function finishGame(newState) {
 
 function addObstacle() {
   const randomLane = Math.floor(Math.random() * 3);
-  const useEnemyCar = Math.random() < 0.5;
+
+  // 80% of spawns are enemy cars.
+  const useEnemyCar = Math.random() < 0.8;
 
   if (useEnemyCar) {
     const randomEnemy =
@@ -176,9 +178,12 @@ function addObstacle() {
 
     obstacles.push({
       lane: randomLane,
+      visualLane: randomLane,
       y: -70,
       type: "enemy",
-      image: enemyCarImages[randomEnemy]
+      image: enemyCarImages[randomEnemy],
+      speedOffset: Math.random() * 100 - 50,
+      laneChangeTimer: 1.5 + Math.random() * 2
     });
   } else {
     const randomEmoji =
@@ -196,7 +201,6 @@ function addObstacle() {
 }
 
 function updateGame(deltaTime) {
-  // Smoothly move the car between lanes.
   player.visualLane +=
     (player.lane - player.visualLane) *
     Math.min(1, deltaTime * 12);
@@ -226,40 +230,73 @@ function updateGame(deltaTime) {
   if (spawnTimer <= 0) {
     addObstacle();
 
-    // Level 1: every 3 seconds.
-    // Level 25: every 0.6 seconds.
+    // Level 1 spawns every 2.2 seconds.
+    // Level 25 spawns every 0.7 seconds.
     const spawnInterval = Math.max(
-      0.6,
-      3 - (level - 1) * 0.1
+      0.7,
+      2.2 - (level - 1) * 0.065
     );
 
     spawnTimer = spawnInterval;
   }
 
   for (let i = obstacles.length - 1; i >= 0; i--) {
-    obstacles[i].y += (speed + 100) * deltaTime;
+    const obstacle = obstacles[i];
 
-    const playerCenterY = player.y + 35;
+    if (obstacle.type === "enemy") {
+      obstacle.y +=
+        (speed + 100 + obstacle.speedOffset) *
+        deltaTime;
+
+      obstacle.laneChangeTimer -= deltaTime;
+
+      if (obstacle.laneChangeTimer <= 0) {
+        const direction =
+          Math.random() < 0.5 ? -1 : 1;
+
+        const nextLane =
+          obstacle.lane + direction;
+
+        if (nextLane >= 0 && nextLane <= 2) {
+          obstacle.lane = nextLane;
+        }
+
+        obstacle.laneChangeTimer =
+          1.5 + Math.random() * 2;
+      }
+
+      // Smoothly move enemy cars into new lanes.
+      obstacle.visualLane +=
+        (obstacle.lane - obstacle.visualLane) *
+        Math.min(1, deltaTime * 2);
+    } else {
+      obstacle.y += (speed + 100) * deltaTime;
+    }
+
+    const obstacleLane =
+      obstacle.type === "enemy"
+        ? obstacle.visualLane
+        : obstacle.lane;
+
     const playerCenterX =
       player.visualLane * laneWidth +
       laneWidth / 2;
 
     const obstacleCenterX =
-      obstacles[i].lane * laneWidth +
+      obstacleLane * laneWidth +
       laneWidth / 2;
 
-    const horizontalDistance =
-      Math.abs(obstacleCenterX - playerCenterX);
+    const playerCenterY = player.y + 35;
 
     if (
-      horizontalDistance < 50 &&
-      Math.abs(obstacles[i].y - playerCenterY) < 50
+      Math.abs(obstacleCenterX - playerCenterX) < 50 &&
+      Math.abs(obstacle.y - playerCenterY) < 50
     ) {
       finishGame("gameover");
       return;
     }
 
-    if (obstacles[i].y > canvas.height + 50) {
+    if (obstacle.y > canvas.height + 50) {
       obstacles.splice(i, 1);
     }
   }
@@ -278,7 +315,12 @@ function drawRoad() {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   ctx.fillStyle = theme.road;
-  ctx.fillRect(25, 0, canvas.width - 50, canvas.height);
+  ctx.fillRect(
+    25,
+    0,
+    canvas.width - 50,
+    canvas.height
+  );
 
   ctx.font = "28px serif";
   ctx.textAlign = "center";
@@ -340,7 +382,11 @@ function drawPlayer() {
     ctx.font = "46px serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("🚘", x + 25, player.y + 35);
+    ctx.fillText(
+      "🚘",
+      x + 25,
+      player.y + 35
+    );
   }
 }
 
@@ -349,24 +395,32 @@ function drawObstacles() {
   ctx.textBaseline = "middle";
 
   for (let i = 0; i < obstacles.length; i++) {
+    const obstacle = obstacles[i];
+
+    let laneToDraw = obstacle.lane;
+
+    if (obstacle.type === "enemy") {
+      laneToDraw = obstacle.visualLane;
+    }
+
     const laneCenter =
-      obstacles[i].lane * laneWidth +
+      laneToDraw * laneWidth +
       laneWidth / 2;
 
-    if (obstacles[i].type === "enemy") {
+    if (obstacle.type === "enemy") {
       ctx.drawImage(
-        obstacles[i].image,
+        obstacle.image,
         laneCenter - 25,
-        obstacles[i].y - 35,
+        obstacle.y - 35,
         50,
         70
       );
     } else {
       ctx.font = "38px serif";
       ctx.fillText(
-        obstacles[i].emoji,
+        obstacle.emoji,
         laneCenter,
-        obstacles[i].y
+        obstacle.y
       );
     }
   }
@@ -378,11 +432,24 @@ function drawHud() {
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
 
-  ctx.fillText("Score: " + Math.floor(score), 12, 12);
-  ctx.fillText("Level: " + level + " / 25", 12, 36);
+  ctx.fillText(
+    "Score: " + Math.floor(score),
+    12,
+    12
+  );
+
+  ctx.fillText(
+    "Level: " + level + " / 25",
+    12,
+    36
+  );
 
   ctx.textAlign = "right";
-  ctx.fillText("Best: " + highScore, canvas.width - 12, 12);
+  ctx.fillText(
+    "Best: " + highScore,
+    canvas.width - 12,
+    12
+  );
 
   if (levelMessageTimer > 0) {
     ctx.fillStyle = "#ffe066";
@@ -398,21 +465,46 @@ function drawHud() {
 
 function drawMessage(title, message) {
   ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
-  ctx.fillRect(25, 190, canvas.width - 50, 220);
+  ctx.fillRect(
+    25,
+    190,
+    canvas.width - 50,
+    220
+  );
 
   ctx.fillStyle = "#ffe066";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
   ctx.font = "bold 30px Arial";
-  ctx.fillText(title, canvas.width / 2, 230);
+  ctx.fillText(
+    title,
+    canvas.width / 2,
+    230
+  );
 
   ctx.fillStyle = "#ffffff";
   ctx.font = "18px Arial";
-  ctx.fillText(message, canvas.width / 2, 275);
-  ctx.fillText("Score: " + Math.floor(score), canvas.width / 2, 310);
-  ctx.fillText("Best: " + highScore, canvas.width / 2, 340);
-  ctx.fillText("Tap or press Enter to play", canvas.width / 2, 380);
+  ctx.fillText(
+    message,
+    canvas.width / 2,
+    275
+  );
+  ctx.fillText(
+    "Score: " + Math.floor(score),
+    canvas.width / 2,
+    310
+  );
+  ctx.fillText(
+    "Best: " + highScore,
+    canvas.width / 2,
+    340
+  );
+  ctx.fillText(
+    "Tap or press Enter to play",
+    canvas.width / 2,
+    380
+  );
 }
 
 function drawGame() {
