@@ -4,7 +4,7 @@ const ctx = canvas.getContext("2d");
 canvas.style.touchAction = "none";
 
 const laneWidth = canvas.width / 3;
-const levelScore = 200;
+const levelScore = 80;
 const winningScore = 25 * levelScore;
 
 const carImage = new Image();
@@ -168,8 +168,6 @@ function finishGame(newState) {
 
 function addObstacle() {
   const randomLane = Math.floor(Math.random() * 3);
-
-  // 80% of spawns are enemy cars.
   const useEnemyCar = Math.random() < 0.8;
 
   if (useEnemyCar) {
@@ -222,7 +220,14 @@ function updateGame(deltaTime) {
     levelMessageTimer -= deltaTime;
   }
 
-  const speed = 220 + (level - 1) * 12;
+  const levelProgress = level - 1;
+
+  // Starts at 220, with a stronger increase towards the final levels.
+  const speed =
+    220 +
+    levelProgress * 18 +
+    levelProgress * levelProgress;
+
   roadOffset += speed * deltaTime;
 
   spawnTimer -= deltaTime;
@@ -230,11 +235,12 @@ function updateGame(deltaTime) {
   if (spawnTimer <= 0) {
     addObstacle();
 
-    // Level 1 spawns every 2.2 seconds.
-    // Level 25 spawns every 0.7 seconds.
+    // Starts around 2.2 seconds and becomes much faster later.
     const spawnInterval = Math.max(
-      0.7,
-      2.2 - (level - 1) * 0.065
+      0.45,
+      2.2 -
+        levelProgress * 0.075 -
+        levelProgress * levelProgress * 0.0015
     );
 
     spawnTimer = spawnInterval;
@@ -265,12 +271,13 @@ function updateGame(deltaTime) {
           1.5 + Math.random() * 2;
       }
 
-      // Smoothly move enemy cars into new lanes.
       obstacle.visualLane +=
         (obstacle.lane - obstacle.visualLane) *
         Math.min(1, deltaTime * 2);
     } else {
-      obstacle.y += (speed + 100) * deltaTime;
+      obstacle.y +=
+        (speed + 100) *
+        deltaTime;
     }
 
     const obstacleLane =
@@ -485,21 +492,25 @@ function drawMessage(title, message) {
 
   ctx.fillStyle = "#ffffff";
   ctx.font = "18px Arial";
+
   ctx.fillText(
     message,
     canvas.width / 2,
     275
   );
+
   ctx.fillText(
     "Score: " + Math.floor(score),
     canvas.width / 2,
     310
   );
+
   ctx.fillText(
     "Best: " + highScore,
     canvas.width / 2,
     340
   );
+
   ctx.fillText(
     "Tap or press Enter to play",
     canvas.width / 2,
