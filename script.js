@@ -26,8 +26,8 @@ function drawPlayer() {
     carImage,
     x,
     player.y,
-    60,
-    100
+    50,
+    80
   );
 }
 
