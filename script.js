@@ -1,11 +1,13 @@
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
 
+const laneWidth = canvas.width / 3;
+
 const carImage = new Image();
 carImage.src = "Designer.png";
 
 const player = {
-  x: 180,
+  lane: 1,
   y: 500
 };
 
@@ -15,7 +17,10 @@ function drawRoad() {
 }
 
 function drawPlayer() {
-  const x = player.lane * laneWidth + laneWidth / 2 - 25;
+  const x =
+    player.lane * laneWidth +
+    laneWidth / 2 -
+    25;
 
   ctx.drawImage(
     carImage,
@@ -31,4 +36,6 @@ function gameLoop() {
   drawPlayer();
 }
 
-gameLoop();
+carImage.onload = () => {
+  gameLoop();
+};
