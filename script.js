@@ -61,7 +61,7 @@ try {
   );
 
   if (savedData) {
-    highScore = savedData.highScore || 0;
+    highScore = Math.round(savedData.highScore || 0);
     highestCombo = savedData.highestCombo || 0;
     savedScores = savedData.scores || [];
   }
@@ -128,8 +128,8 @@ document.addEventListener("keydown", function(event) {
   }
 });
 
-let touchStartY = 0;
 let touchStartX = 0;
+let touchStartY = 0;
 
 canvas.addEventListener("touchstart", function(event) {
   touchStartX = event.touches[0].clientX;
@@ -143,6 +143,7 @@ canvas.addEventListener("touchend", function(event) {
 
   const touchEndX = event.changedTouches[0].clientX;
   const touchEndY = event.changedTouches[0].clientY;
+
   const swipeDistanceX = touchEndX - touchStartX;
   const swipeDistanceY = touchEndY - touchStartY;
   const swipeThreshold = 20;
@@ -183,8 +184,10 @@ function startGame() {
   boostMeter = 0;
   boosting = false;
   boostTimer = 0;
+
   player.lane = 1;
   player.visualLane = 1;
+
   obstacles = [];
   roadOffset = 0;
   spawnTimer = 1;
@@ -197,15 +200,17 @@ function startGame() {
 }
 
 function saveScore() {
-  if (score > highScore) {
-    highScore = Math.floor(score);
+  const roundedScore = Math.round(score);
+
+  if (roundedScore > highScore) {
+    highScore = roundedScore;
   }
 
   if (combo > highestCombo) {
     highestCombo = combo;
   }
 
-  savedScores.unshift(Math.floor(score));
+  savedScores.unshift(roundedScore);
   savedScores = savedScores.slice(0, 5);
 
   try {
@@ -280,7 +285,6 @@ function updateGame(deltaTime) {
   }
 
   const multiplier = 1 + Math.floor(combo / 3);
-
   score += deltaTime * 10 * multiplier;
 
   const newLevel = Math.min(
@@ -310,7 +314,6 @@ function updateGame(deltaTime) {
   }
 
   roadOffset += speed * deltaTime;
-
   spawnTimer -= deltaTime;
 
   if (spawnTimer <= 0) {
@@ -355,9 +358,7 @@ function updateGame(deltaTime) {
         (obstacle.lane - obstacle.visualLane) *
         Math.min(1, deltaTime * 2);
     } else {
-      obstacle.y +=
-        (speed + 100) *
-        deltaTime;
+      obstacle.y += speed * deltaTime;
     }
 
     const obstacleLane =
@@ -397,9 +398,7 @@ function updateGame(deltaTime) {
       if (horizontalDistance < 95) {
         combo++;
         comboTimer = 2.5;
-        boostMeter =
-          Math.min(100, boostMeter + 14);
-
+        boostMeter = Math.min(100, boostMeter + 14);
         obstacle.nearMiss = true;
 
         if (combo > highestCombo) {
@@ -519,11 +518,10 @@ function drawObstacles() {
   for (let i = 0; i < obstacles.length; i++) {
     const obstacle = obstacles[i];
 
-    let laneToDraw = obstacle.lane;
-
-    if (obstacle.type === "enemy") {
-      laneToDraw = obstacle.visualLane;
-    }
+    const laneToDraw =
+      obstacle.type === "enemy"
+        ? obstacle.visualLane
+        : obstacle.lane;
 
     const laneCenter =
       laneToDraw * laneWidth +
@@ -576,12 +574,44 @@ function drawHud() {
     36
   );
 
+  // Best score at the top-right.
   ctx.textAlign = "right";
   ctx.fillText(
     "Best: " + highScore,
     canvas.width - 12,
     12
   );
+
+  // Boost meter below the best score.
+  const barWidth = 120;
+  const barHeight = 16;
+  const barX = canvas.width - 12 - barWidth;
+  const barY = 52;
+
+  ctx.font = "bold 12px Arial";
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(
+    boosting ? "BOOST ACTIVE!" : "BOOST",
+    canvas.width - 12,
+    40
+  );
+
+  ctx.fillStyle = "#333333";
+  ctx.fillRect(barX, barY, barWidth, barHeight);
+
+  ctx.fillStyle =
+    boostMeter >= 100 ? "#00eaff" : "#ff5c8a";
+
+  ctx.fillRect(
+    barX,
+    barY,
+    barWidth * boostMeter / 100,
+    barHeight
+  );
+
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(barX, barY, barWidth, barHeight);
 
   if (combo > 0) {
     ctx.fillStyle = "#ffe066";
@@ -604,42 +634,6 @@ function drawHud() {
       115
     );
   }
-
-  const barWidth = 140;
-  const barX =
-    canvas.width / 2 - barWidth / 2;
-  const barY = 145;
-
-  ctx.fillStyle = "#333333";
-  ctx.fillRect(barX, barY, barWidth, 18);
-
-  ctx.fillStyle =
-    boostMeter >= 100 ? "#00eaff" : "#ff5c8a";
-
-  ctx.fillRect(
-    barX,
-    barY,
-    barWidth * boostMeter / 100,
-    18
-  );
-
-  ctx.strokeStyle = "#ffffff";
-  ctx.lineWidth = 2;
-  ctx.strokeRect(
-    barX,
-    barY,
-    barWidth,
-    18
-  );
-
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 12px Arial";
-  ctx.textAlign = "center";
-  ctx.fillText(
-    boosting ? "BOOST!" : "BOOST",
-    canvas.width / 2,
-    barY - 6
-  );
 }
 
 function drawMessage(title, message) {
