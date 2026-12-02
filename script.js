@@ -40,6 +40,7 @@ let obstacles = [];
 let score = 0;
 let level = 1;
 let highScore = 0;
+let highestCombo = 0;
 let savedScores = [];
 let gameState = "ready";
 let roadOffset = 0;
@@ -48,15 +49,25 @@ let lastTime = 0;
 let levelMessage = "";
 let levelMessageTimer = 0;
 
+let combo = 0;
+let comboTimer = 0;
+let boostMeter = 0;
+let boosting = false;
+let boostTimer = 0;
+
 try {
-  const savedData = JSON.parse(localStorage.getItem("roadRushData"));
+  const savedData = JSON.parse(
+    localStorage.getItem("roadRushData")
+  );
 
   if (savedData) {
     highScore = savedData.highScore || 0;
+    highestCombo = savedData.highestCombo || 0;
     savedScores = savedData.scores || [];
   }
 } catch (error) {
   highScore = 0;
+  highestCombo = 0;
   savedScores = [];
 }
 
@@ -69,6 +80,18 @@ function moveLeft() {
 function moveRight() {
   if (player.lane < 2) {
     player.lane++;
+  }
+}
+
+function activateBoost() {
+  if (
+    gameState === "playing" &&
+    boostMeter >= 100 &&
+    !boosting
+  ) {
+    boosting = true;
+    boostMeter = 0;
+    boostTimer = 2.5;
   }
 }
 
@@ -89,6 +112,14 @@ document.addEventListener("keydown", function(event) {
     }
   }
 
+  if (event.key === " " || event.key === "ArrowUp") {
+    event.preventDefault();
+
+    if (gameState === "playing") {
+      activateBoost();
+    }
+  }
+
   if (
     gameState !== "playing" &&
     (event.key === "Enter" || event.code === "Space")
@@ -97,10 +128,12 @@ document.addEventListener("keydown", function(event) {
   }
 });
 
+let touchStartY = 0;
 let touchStartX = 0;
 
 canvas.addEventListener("touchstart", function(event) {
   touchStartX = event.touches[0].clientX;
+  touchStartY = event.touches[0].clientY;
 }, { passive: true });
 
 canvas.addEventListener("touchend", function(event) {
@@ -109,14 +142,29 @@ canvas.addEventListener("touchend", function(event) {
   }
 
   const touchEndX = event.changedTouches[0].clientX;
-  const swipeDistance = touchEndX - touchStartX;
+  const touchEndY = event.changedTouches[0].clientY;
+  const swipeDistanceX = touchEndX - touchStartX;
+  const swipeDistanceY = touchEndY - touchStartY;
   const swipeThreshold = 20;
 
-  if (swipeDistance < -swipeThreshold) {
+  if (
+    swipeDistanceY < -swipeThreshold &&
+    Math.abs(swipeDistanceY) > Math.abs(swipeDistanceX)
+  ) {
+    activateBoost();
+  }
+
+  if (
+    swipeDistanceX < -swipeThreshold &&
+    Math.abs(swipeDistanceX) > Math.abs(swipeDistanceY)
+  ) {
     moveLeft();
   }
 
-  if (swipeDistance > swipeThreshold) {
+  if (
+    swipeDistanceX > swipeThreshold &&
+    Math.abs(swipeDistanceX) > Math.abs(swipeDistanceY)
+  ) {
     moveRight();
   }
 }, { passive: true });
@@ -130,6 +178,11 @@ canvas.addEventListener("click", function() {
 function startGame() {
   score = 0;
   level = 1;
+  combo = 0;
+  comboTimer = 0;
+  boostMeter = 0;
+  boosting = false;
+  boostTimer = 0;
   player.lane = 1;
   player.visualLane = 1;
   obstacles = [];
@@ -145,7 +198,11 @@ function startGame() {
 
 function saveScore() {
   if (score > highScore) {
-    highScore = score;
+    highScore = Math.floor(score);
+  }
+
+  if (combo > highestCombo) {
+    highestCombo = combo;
   }
 
   savedScores.unshift(Math.floor(score));
@@ -154,6 +211,7 @@ function saveScore() {
   try {
     localStorage.setItem("roadRushData", JSON.stringify({
       highScore: highScore,
+      highestCombo: highestCombo,
       scores: savedScores
     }));
   } catch (error) {
@@ -181,7 +239,9 @@ function addObstacle() {
       type: "enemy",
       image: enemyCarImages[randomEnemy],
       speedOffset: Math.random() * 100 - 50,
-      laneChangeTimer: 1.5 + Math.random() * 2
+      laneChangeTimer: 1.5 + Math.random() * 2,
+      passed: false,
+      nearMiss: false
     });
   } else {
     const randomEmoji =
@@ -193,7 +253,9 @@ function addObstacle() {
       lane: randomLane,
       y: -40,
       type: "emoji",
-      emoji: randomEmoji
+      emoji: randomEmoji,
+      passed: false,
+      nearMiss: false
     });
   }
 }
@@ -203,7 +265,23 @@ function updateGame(deltaTime) {
     (player.lane - player.visualLane) *
     Math.min(1, deltaTime * 12);
 
-  score += deltaTime * 10;
+  if (boosting) {
+    boostTimer -= deltaTime;
+
+    if (boostTimer <= 0) {
+      boosting = false;
+    }
+  }
+
+  if (comboTimer > 0) {
+    comboTimer -= deltaTime;
+  } else {
+    combo = 0;
+  }
+
+  const multiplier = 1 + Math.floor(combo / 3);
+
+  score += deltaTime * 10 * multiplier;
 
   const newLevel = Math.min(
     25,
@@ -222,11 +300,14 @@ function updateGame(deltaTime) {
 
   const levelProgress = level - 1;
 
-  // Starts at 220, with a stronger increase towards the final levels.
-  const speed =
+  let speed =
     220 +
     levelProgress * 18 +
     levelProgress * levelProgress;
+
+  if (boosting) {
+    speed *= 1.45;
+  }
 
   roadOffset += speed * deltaTime;
 
@@ -235,7 +316,6 @@ function updateGame(deltaTime) {
   if (spawnTimer <= 0) {
     addObstacle();
 
-    // Starts around 2.2 seconds and becomes much faster later.
     const spawnInterval = Math.max(
       0.45,
       2.2 -
@@ -294,13 +374,38 @@ function updateGame(deltaTime) {
       laneWidth / 2;
 
     const playerCenterY = player.y + 35;
+    const horizontalDistance =
+      Math.abs(obstacleCenterX - playerCenterX);
+    const verticalDistance =
+      Math.abs(obstacle.y - playerCenterY);
 
     if (
-      Math.abs(obstacleCenterX - playerCenterX) < 50 &&
-      Math.abs(obstacle.y - playerCenterY) < 50
+      horizontalDistance < 50 &&
+      verticalDistance < 50 &&
+      !boosting
     ) {
       finishGame("gameover");
       return;
+    }
+
+    if (
+      !obstacle.passed &&
+      obstacle.y > player.y + 90
+    ) {
+      obstacle.passed = true;
+
+      if (horizontalDistance < 95) {
+        combo++;
+        comboTimer = 2.5;
+        boostMeter =
+          Math.min(100, boostMeter + 14);
+
+        obstacle.nearMiss = true;
+
+        if (combo > highestCombo) {
+          highestCombo = combo;
+        }
+      }
     }
 
     if (obstacle.y > canvas.height + 50) {
@@ -377,6 +482,12 @@ function drawPlayer() {
     laneWidth / 2 -
     25;
 
+  if (boosting) {
+    ctx.save();
+    ctx.shadowColor = "#00eaff";
+    ctx.shadowBlur = 30;
+  }
+
   if (carImage.complete && carImage.naturalWidth > 0) {
     ctx.drawImage(
       carImage,
@@ -394,6 +505,10 @@ function drawPlayer() {
       x + 25,
       player.y + 35
     );
+  }
+
+  if (boosting) {
+    ctx.restore();
   }
 }
 
@@ -430,6 +545,16 @@ function drawObstacles() {
         obstacle.y
       );
     }
+
+    if (obstacle.nearMiss) {
+      ctx.fillStyle = "#ffe066";
+      ctx.font = "bold 12px Arial";
+      ctx.fillText(
+        "NEAR MISS",
+        laneCenter,
+        obstacle.y - 55
+      );
+    }
   }
 }
 
@@ -458,6 +583,17 @@ function drawHud() {
     12
   );
 
+  if (combo > 0) {
+    ctx.fillStyle = "#ffe066";
+    ctx.font = "bold 22px Arial";
+    ctx.textAlign = "center";
+    ctx.fillText(
+      "COMBO x" + combo,
+      canvas.width / 2,
+      76
+    );
+  }
+
   if (levelMessageTimer > 0) {
     ctx.fillStyle = "#ffe066";
     ctx.font = "bold 32px Arial";
@@ -465,9 +601,45 @@ function drawHud() {
     ctx.fillText(
       levelMessage,
       canvas.width / 2,
-      90
+      115
     );
   }
+
+  const barWidth = 140;
+  const barX =
+    canvas.width / 2 - barWidth / 2;
+  const barY = 145;
+
+  ctx.fillStyle = "#333333";
+  ctx.fillRect(barX, barY, barWidth, 18);
+
+  ctx.fillStyle =
+    boostMeter >= 100 ? "#00eaff" : "#ff5c8a";
+
+  ctx.fillRect(
+    barX,
+    barY,
+    barWidth * boostMeter / 100,
+    18
+  );
+
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(
+    barX,
+    barY,
+    barWidth,
+    18
+  );
+
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "bold 12px Arial";
+  ctx.textAlign = "center";
+  ctx.fillText(
+    boosting ? "BOOST!" : "BOOST",
+    canvas.width / 2,
+    barY - 6
+  );
 }
 
 function drawMessage(title, message) {
@@ -476,7 +648,7 @@ function drawMessage(title, message) {
     25,
     190,
     canvas.width - 50,
-    220
+    260
   );
 
   ctx.fillStyle = "#ffe066";
@@ -512,9 +684,15 @@ function drawMessage(title, message) {
   );
 
   ctx.fillText(
+    "Combo: " + highestCombo,
+    canvas.width / 2,
+    370
+  );
+
+  ctx.fillText(
     "Tap or press Enter to play",
     canvas.width / 2,
-    380
+    410
   );
 }
 
@@ -527,7 +705,7 @@ function drawGame() {
   if (gameState === "ready") {
     drawMessage(
       "ROAD RUSH",
-      "Swipe or use arrow keys to move"
+      "Swipe, use arrows or press Space"
     );
   }
 
